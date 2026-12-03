@@ -2,6 +2,9 @@
   "appId": "app.onde.player",
   "appName": "Onde",
   "webDir": "www",
-  "ios": { "contentInset": "never", "backgroundColor": "#161618", "allowsLinkPreview": false },
-  "plugins": { "CapacitorHttp": { "enabled": true } }
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#161618",
+    "allowsLinkPreview": false
+  }
 }

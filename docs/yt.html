@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Onde lecteur</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{width:100%;height:100%}</style>
+</head><body><div id="p"></div>
+<script>
+// Relais du lecteur YouTube officiel pour l'appli Onde (page https, donc referer valide).
+var P=null,ready=false,pend=null;
+function send(o){try{parent.postMessage(Object.assign({onde:1},o),'*')}catch(e){}}
+function onYouTubeIframeAPIReady(){
+  P=new YT.Player('p',{width:'100%',height:'100%',playerVars:{autoplay:1,playsinline:1,rel:0,modestbranding:1},
+    events:{onReady:function(){ready=true;send({ev:'ready'});if(pend){run(pend);pend=null}},
+      onStateChange:function(e){send({ev:'state',s:e.data})},
+      onError:function(e){send({ev:'error',code:e.data})}}});
+}
+function run(m){if(!ready){pend=m;return}
+  try{
+    if(m.cmd==='load'){P.loadVideoById(m.id);if(m.vol!=null)P.setVolume(m.vol)}
+    else if(m.cmd==='play')P.playVideo();
+    else if(m.cmd==='pause')P.pauseVideo();
+    else if(m.cmd==='seek')P.seekTo(m.t,true);
+    else if(m.cmd==='vol')P.setVolume(m.v);
+  }catch(e){}
+}
+addEventListener('message',function(e){if(e.source!==parent)return;var m=e.data;if(m&&m.onde)run(m)});
+setInterval(function(){if(ready&&P.getCurrentTime)send({ev:'time',t:P.getCurrentTime()||0,d:P.getDuration()||0})},500);
+send({ev:'boot'});
+</script>
+<script src="https://www.youtube.com/iframe_api"></script>
+</body></html>

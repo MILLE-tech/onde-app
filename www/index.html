@@ -292,8 +292,9 @@ function addT(o){const k=T.findIndex(x=>(o.id&&x.id===o.id)||(norm(x.t)===norm(o
 /* catalogue Apple (recherche, pochettes, extraits) */
 const hi=u=>u?u.replace(/\/\d+x\d+bb\./,'/600x600bb.'):'';
 const fromIT=r=>({t:r.trackName,a:r.artistName,al:r.collectionName||'',d:30,full:Math.round((r.trackTimeMillis||0)/1000),art:hi(r.artworkUrl100),prev:r.previewUrl||'',id:'it'+r.trackId,by:'toi'});
-async function itSearch(q,lim=25){const r=await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(q)}&country=FR&media=music&entity=song&limit=${lim}`);if(!r.ok)throw new Error('http');const j=await r.json();return (j.results||[]).filter(x=>x.kind==='song').map(fromIT)}
-async function resolve(i){const t=T[i];if(!t||(t.art&&t.prev)||t.tried)return;t.tried=1;try{const r=await itSearch(t.t+' '+t.a,5);const m=r.find(x=>norm(x.t)===norm(t.t))||r[0];if(m){t.art=t.art||m.art;t.prev=t.prev||m.prev;t.al=m.al;t.full=m.full}}catch(e){}}
+function jsonp(url){return new Promise((res,rej)=>{const cb='_cb'+Date.now()+Math.random().toString(36).slice(2),sc=document.createElement('script');const clean=()=>{clearTimeout(tm);delete window[cb];sc.remove()};const tm=setTimeout(()=>{clean();rej(new Error('timeout'))},12000);window[cb]=j=>{clean();res(j)};sc.onerror=()=>{clean();rej(new Error('net'))};sc.src=url+'&callback='+cb;document.head.appendChild(sc)})}
+async function itSearch(q,lim=25){const j=await jsonp(`https://itunes.apple.com/search?term=${encodeURIComponent(q)}&country=FR&media=music&entity=song&limit=${lim}`);return (j.results||[]).filter(x=>x.kind==='song').map(fromIT)}
+async function resolve(i){const t=T[i];if(!t||(t.art&&t.prev)||t.tried)return;try{const r=await itSearch(t.t+' '+t.a,5);t.tried=1;const m=r.find(x=>norm(x.t)===norm(t.t))||r[0];if(m){t.art=t.art||m.art;t.prev=t.prev||m.prev;t.al=m.al;t.full=m.full}}catch(e){}}
 let TOP=[],topErr=false;
 async function loadTop(){try{const r=await fetch('https://rss.applemarketingtools.com/api/v2/fr/music/most-played/30/songs.json');const j=await r.json();TOP=j.feed.results.map(x=>addT({t:x.name,a:x.artistName,d:30,art:hi(x.artworkUrl100),prev:'',id:'it'+x.id,by:'toi'}));}catch(e){topErr=true}if(S.tab==='home')render()}
 /* résolution des pochettes en arrière-plan (limite Apple ~20 requêtes/min) */
@@ -352,11 +353,10 @@ function jamCard(){return S.jam?`<button class="jamcard nb" data-go="jam">${avs(
 function home(){
   const h=new Date().getHours(),g=h<12?'Bonjour':h<18?'Bon après-midi':'Bonsoir',A=S.ui==='apple';
   const lists=[...(S.liked.size?[`<button class="${A?'tile':'qk'}" data-liked="1">${cv({t:'Titres likés',a:'',h:[accHue(),(accHue()+30)%360],p:'heart'})}${A?`<b>Titres likés</b><small>${S.liked.size} titres</small>`:'<span>Titres likés</span>'}</button>`]:[]),...S.mine.map((p,k)=>`<button class="${A?'tile':'qk'}" data-mine="${k}">${mosaic(p.ids)}${A?`<b>${esc(p.t)}</b><small>${p.ids.length} titres</small>`:`<span>${esc(p.t)}</span>`}</button>`)];
-  const top=TOP.length?`<h2>Top France${A?' ›':''}</h2><div class="row">${TOP.map((i,k)=>`<button class="tile" data-play="${i}" data-ctx="top" data-k="${k}">${cvi(i)}<b>${esc(T[i].t)}</b><small>${esc(T[i].a)}</small></button>`).join('')}</div>`:`<p class="empty">${topErr?'Pas de connexion : le Top France n’a pas pu être chargé.':'Chargement du Top France…'}</p>`;
+  const top='';
   const rec=S.recent.length?`<h2>Écoutés récemment${A?' ›':''}</h2><div class="row">${S.recent.map(i=>`<button class="tile" data-play="${i}">${cvi(i)}<b>${esc(T[i].t)}</b><small>${esc(T[i].a)}</small></button>`).join('')}</div>`:'';
   const noLists=!lists.length?`<button class="imp nb" data-act="import"><span class="dot">${ic('dl',18)}</span><span style="flex:1">Importe tes playlists Spotify<small>Fichier d’export Spotify ou liste collée</small></span></button>`:'';
   if(A){const h1=TOP[0];return `<div class="top"><h1 class="xl">Écouter</h1>${me()}</div>
-  ${h1!==undefined?`<button class="hero" data-play="${h1}" data-ctx="top" data-k="0">${cvi(h1)}<span><small>N°1 EN FRANCE</small>${esc(T[h1].t)} · ${esc(T[h1].a)}</span></button>`:''}
   ${jamCard()}${rec}${lists.length?`<h2>Tes playlists ›</h2><div class="row">${lists.join('')}</div>`:noLists}${top}`}
   return `<div class="top"><h1>${g}</h1>${me()}</div>
   ${jamCard()}${lists.length?`<div class="quick">${lists.slice(0,6).join('')}</div>`:noLists}${rec}${top}`;
@@ -514,27 +514,32 @@ function next(){
 const au=new Audio();au.preload='auto';au.volume=S.vol/100;
 au.ontimeupdate=()=>{if(S.src==='pv'){S.pos=au.currentTime;tick()}};
 au.onended=()=>{if(S.src!=='pv')return;if(S.rep===2){au.currentTime=0;au.play()}else next()};
-let ytp=null,ytReady=null,ytApiOk=false,playTok=0;
+const RELAY='https://mille-tech.github.io/onde-app/yt.html';
+let ytp=null,ytReady=null,ytApiOk=false,playTok=0,ytWhy='',ytCur=null,ytFrame=null;
 const YTC=(()=>{try{return JSON.parse(localStorage.getItem('onde-yt')||'{}')}catch(e){return {}}})();
-function ytLoad(){if(ytReady)return ytReady;ytReady=new Promise(res=>{window.onYouTubeIframeAPIReady=()=>{ytApiOk=true;res()};const sc=document.createElement('script');sc.src='https://www.youtube.com/iframe_api';sc.onerror=()=>res();document.head.appendChild(sc);setTimeout(res,8000)});return ytReady}
-async function ytFind(t){const k=norm(t.a+'|'+t.t);if(YTC[k])return YTC[k];if(!S.ytk)return null;
-  try{const r=await fetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoCategoryId=10&maxResults=1&q=${encodeURIComponent(t.a+' '+t.t+' audio')}&key=${encodeURIComponent(S.ytk)}`);const j=await r.json();
-    if(j.error){toast('YouTube : '+String(j.error.message||'erreur').replace(/<[^>]+>/g,'').slice(0,60));return null}
-    const id=j.items&&j.items[0]&&j.items[0].id&&j.items[0].id.videoId;if(id){YTC[k]=id;try{localStorage.setItem('onde-yt',JSON.stringify(YTC))}catch(e){}}return id||null}catch(e){return null}}
+function ytPost(m){try{ytFrame&&ytFrame.contentWindow.postMessage(Object.assign({onde:1},m),'*')}catch(e){}}
+function ytLoad(){if(ytReady)return ytReady;ytReady=new Promise(res=>{let done=false;const ok=v=>{if(done)return;done=true;ytApiOk=v;if(!v){ytReady=null;ytWhy='lecteur YouTube injoignable'}res()};
+  window.addEventListener('message',function h(e){const m=e.data;if(!ytFrame||e.source!==ytFrame.contentWindow||!m||!m.onde)return;
+    if(m.ev==='ready'){ytp={t:0,d:0,playVideo(){ytPost({cmd:'play'})},pauseVideo(){ytPost({cmd:'pause'})},seekTo(x){ytPost({cmd:'seek',t:x})},setVolume(v){ytPost({cmd:'vol',v})},loadVideoById(id){this.t=0;this.d=0;ytPost({cmd:'load',id,vol:S.vol})},getCurrentTime(){return this.t},getDuration(){return this.d}};ok(true)}
+    else if(m.ev==='time'&&ytp){ytp.t=m.t;ytp.d=m.d}
+    else if(m.ev==='state'&&S.src==='yt'){if(m.s===0){if(S.rep===2)ytp.seekTo(0);else next()}if(m.s===1&&!S.play){S.play=true;renderNow()}if(m.s===2&&S.play){S.play=false;renderNow()}}
+    else if(m.ev==='error'&&S.src==='yt'&&ytCur){const c=ytCur;if(c.tok!==playTok)return;c.k++;if(c.ids[c.k]){ytp.loadVideoById(c.ids[c.k]);return}ytWhy='vidéo YouTube bloquée ('+m.code+')';S.src='';fallback(c.tok,c.i)}});
+  ytFrame=document.createElement('iframe');ytFrame.allow='autoplay; encrypted-media; picture-in-picture';ytFrame.src=RELAY;$('yt').appendChild(ytFrame);setTimeout(()=>ok(false),12000)});return ytReady}
+async function ytFind(t){const k=norm(t.a+'|'+t.t);if(Array.isArray(YTC[k])&&YTC[k].length)return YTC[k];if(!S.ytk){ytWhy='ajoute ta clé YouTube dans Réglages';return null}
+  try{const r=await fetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&videoCategoryId=10&maxResults=4&q=${encodeURIComponent(t.a+' '+t.t)}&key=${encodeURIComponent(S.ytk.trim())}`);const j=await r.json();
+    if(j.error){ytWhy='YouTube : '+String(j.error.message||'erreur').replace(/<[^>]+>/g,'').slice(0,70);return null}
+    const ids=(j.items||[]).map(x=>x.id&&x.id.videoId).filter(Boolean);if(!ids.length){ytWhy='aucune vidéo YouTube';return null}YTC[k]=ids;try{localStorage.setItem('onde-yt',JSON.stringify(YTC))}catch(e){}return ids}catch(e){ytWhy='YouTube injoignable';return null}}
 function pauseAll(){try{au.pause()}catch(e){}try{ytp&&ytp.pauseVideo&&ytp.pauseVideo()}catch(e){}}
 function placeYT(){const w=$('ytwrap');if(!w)return;const on=S.src==='yt'&&T[S.cur];w.hidden=!on;if(!on)return;const open=$('player').classList.contains('open'),sl=$('ytslot');
   if(open&&sl){const r=sl.getBoundingClientRect(),d=$('dev').getBoundingClientRect();w.className='';Object.assign(w.style,{left:(r.left-d.left)+'px',top:(r.top-d.top)+'px',width:r.width+'px',height:r.height+'px',right:'',bottom:''})}
   else{w.className='dock';Object.assign(w.style,{left:'',top:'',width:'',height:'',right:'',bottom:''})}}
-async function startPlay(){const tok=++playTok,i=S.cur,t=T[i];if(!t)return;pauseAll();
-  let vid=null;if(S.ytk)vid=await ytFind(t);if(tok!==playTok)return;
-  if(vid){await ytLoad();if(tok!==playTok)return;
-    if(ytApiOk&&window.YT&&YT.Player){S.src='yt';if(t.full)t.d=t.full;renderNow();
-      if(!ytp)ytp=new YT.Player('yt',{width:'100%',height:'100%',videoId:vid,playerVars:{autoplay:1,playsinline:1,rel:0,modestbranding:1},events:{onReady:e=>{try{e.target.setVolume(S.vol);e.target.playVideo()}catch(x){}},onStateChange:e=>{if(e.data===0){if(S.rep===2)ytp.seekTo(0);else next()}if(e.data===1&&!S.play){S.play=true;renderNow()}if(e.data===2&&S.play){S.play=false;renderNow()}},onError:()=>{toast('Vidéo indisponible, extrait 30 s à la place');delete YTC[norm(t.a+'|'+t.t)];S.src='';fallback(tok,i)}}});
-      else ytp.loadVideoById(vid);
-      return}}
+async function startPlay(){const tok=++playTok,i=S.cur,t=T[i];if(!t)return;pauseAll();ytWhy='';
+  const ids=await ytFind(t);if(tok!==playTok)return;
+  if(ids){await ytLoad();if(tok!==playTok)return;
+    if(ytApiOk){S.src='yt';if(t.full)t.d=t.full;ytCur={tok,i,ids,k:0};renderNow();ytp.loadVideoById(ids[0]);return}}
   fallback(tok,i)}
 async function fallback(tok,i){const t=T[i];await resolve(i);if(tok!==playTok)return;S.src='pv';t.d=30;renderNow();
-  if(t.prev){au.src=t.prev;au.volume=S.vol/100;try{await au.play()}catch(e){S.play=false;renderNow()}}else{S.play=false;renderNow();toast('Titre introuvable dans le catalogue')}}
+  if(t.prev){if(ytWhy&&S.ytk)toast('Extrait 30 s : '+ytWhy);au.src=t.prev;au.volume=S.vol/100;try{await au.play()}catch(e){S.play=false;renderNow()}}else{S.play=false;renderNow();toast(ytWhy?'Lecture impossible : '+ytWhy:'Pas d’extrait pour ce titre')}}
 function seekTo(x){S.pos=x;if(S.src==='yt'){try{ytp.seekTo(x,true)}catch(e){}}else{try{au.currentTime=x}catch(e){}}tick(true)}
 setInterval(()=>{if(S.src==='yt'&&ytp&&ytp.getCurrentTime){try{S.pos=ytp.getCurrentTime()||0;const du=ytp.getDuration();if(du&&T[S.cur])T[S.cur].d=du;tick()}catch(e){}}},500);
 
@@ -587,7 +592,7 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;for(const id of ['imp','queue','player'])if($(id).classList.contains('open')){$(id).classList.remove('open');placeYT();break}});
 mq.addEventListener?.('change',()=>{if(S.mode==='auto')render()});
-render();loadTop();
+render();
 }
 </script>
 
