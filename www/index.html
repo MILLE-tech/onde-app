@@ -397,8 +397,8 @@ function jam(){
   <div class="panel nb"><div class="k"><b>Dans le Jam</b><span style="color:var(--mute);font-size:13px">${P.length}/10</span></div><div class="ppl">${P.map(x=>`<div><span class="av ${x.c}">${ini(x)}</span>${x.n}${x.k==='toi'?' (hôte)':''}<small>${x.w}</small></div>`).join('')}</div></div>
   <div class="panel nb"><b>Inviter des amis</b><small style="display:block;color:var(--mute);font-size:12px;margin-top:2px">Amis avec un compte Onde. Ils reçoivent une notification et rejoignent en un geste.</small><div class="ppl">${F.filter(f=>!P.some(p=>p.n===f.n)).map(f=>`<div><span class="av ${f.c}">${f.n[0]}</span>${f.n}<button class="btn nb ${S.inv.includes(f.n)?'on':''}" style="margin-left:auto;padding:7px 14px" data-inv="${f.n}">${S.inv.includes(f.n)?'Invité':'Inviter'}</button></div>`).join('')||'<small style="color:var(--mute)">Tous tes amis sont là.</small>'}</div></div>
   <div class="panel nb"><b>Qui contrôle la lecture ?</b><div class="seg"><button class="nb ${S.dj==='tous'?'on':''}" data-dj="tous">Tout le monde</button><button class="nb ${S.dj==='moi'?'on':''}" data-dj="moi">Moi seul (DJ)</button></div></div>
-  <h2>File partagée</h2>
-  ${S.q.slice(0,5).map(i=>`<button class="li" data-play="${i}">${cv(T[i])}<div><b>${esc(T[i].t)}</b><small>${esc(T[i].a)}</small></div><span class="tag">${T[i].by==='toi'?'Toi':esc(pp(T[i].by).n)}</span></button>`).join('')}`;
+  <h2 style="margin-bottom:2px">File partagée</h2><p style="color:var(--mute);font-size:13px;margin-bottom:8px">Dans l'ordre d'ajout. Tout le monde peut la modifier.</p>
+  ${S.q.map((i,k)=>`<div class="li"><button data-play="${i}" style="display:flex;gap:12px;align-items:center;flex:1;text-align:left;overflow:hidden">${cv(T[i])}<div style="overflow:hidden"><b>${esc(T[i].t)}</b><small>Ajouté par ${T[i].by==='toi'?'toi':esc(pp(T[i].by).n)}</small></div></button><button class="ib" data-up="${k}" aria-label="Monter" ${k?'':'disabled style="opacity:.25"'}>${ic('back',18).replace('m15 6-6 6 6 6','m6 15 6-6 6 6')}</button><button class="ib" data-rm="${k}" aria-label="Retirer">${ic('x',18)}</button></div>`).join('')}`;
 }
 function uiPrev(k){const a=k==='apple',dk=isDark(),b=dk?D:L,ac=AC[S.ac][dk?1:2];
   return `<svg viewBox="0 0 60 80"><rect width="60" height="80" fill="${b.bg}"/>${a?`<rect x="5" y="6" width="26" height="5" rx="2" fill="${b.ink}"/><rect x="5" y="15" width="50" height="22" rx="4" fill="${ac}" opacity=".8"/><rect x="5" y="41" width="22" height="22" rx="4" fill="${b.mute}" opacity=".5"/><rect x="31" y="41" width="22" height="22" rx="4" fill="${b.mute}" opacity=".5"/><rect x="8" y="68" width="44" height="7" rx="3.5" fill="${b.card}"/>`:`<rect x="5" y="6" width="20" height="4" rx="2" fill="${b.ink}"/>${[0,1,2].map(r=>[0,1].map(c=>`<rect x="${5+c*26}" y="${14+r*9}" width="24" height="7" rx="1.5" fill="${b.card}"/><rect x="${5+c*26}" y="${14+r*9}" width="7" height="7" fill="${ac}" opacity=".7"/>`).join('')).join('')}<rect x="5" y="44" width="16" height="16" rx="2" fill="${b.mute}" opacity=".5"/><rect x="23" y="44" width="16" height="16" rx="2" fill="${b.mute}" opacity=".5"/><rect x="41" y="44" width="16" height="16" rx="2" fill="${b.mute}" opacity=".5"/><rect x="4" y="66" width="52" height="9" rx="2" fill="${b.card}"/>`}</svg>`}
@@ -518,7 +518,7 @@ setInterval(()=>{if(!S.play)return;S.pos+=1;if(S.pos>=T[S.cur].d){if(S.rep===2)S
 
 document.addEventListener('click',e=>{
   audioStart();
-  const b=e.target.closest('[data-go],[data-play],[data-pl],[data-act],[data-lib],[data-dj],[data-rm],[data-mode],[data-ac],[data-ui],[data-tg],[data-inv],[data-sel],[data-seek],[data-mine],[data-pd],[data-pp],#mini');
+  const b=e.target.closest('[data-go],[data-play],[data-pl],[data-act],[data-lib],[data-dj],[data-rm],[data-mode],[data-ac],[data-ui],[data-tg],[data-inv],[data-sel],[data-seek],[data-mine],[data-pd],[data-pp],[data-up],#mini');
   if(!b)return;
   const d=b.dataset;
   if(d.go){S.tab=d.go;render();return}
@@ -537,6 +537,7 @@ document.addEventListener('click',e=>{
   if(d.pp!==undefined){e.stopPropagation();const ids=plData().ids;let k=+d.pp;let ord=ids.slice(k).concat(ids.slice(0,k));if(S.shuf&&d.pp==='0'&&!b.classList.contains('li')){ord=[...ids].sort(()=>Math.random()-.5)}S.q=ord.slice(1);S.cur=-1;playIdx(ord[0]);return}
   if(d.seek!==undefined){e.stopPropagation();S.pos=+d.seek;tick(true);return}
   if(d.sel!==undefined){const i=+d.sel;S.sel.has(i)?S.sel.delete(i):S.sel.add(i);renderImport();return}
+  if(d.up!==undefined){const k=+d.up;if(k>0){[S.q[k-1],S.q[k]]=[S.q[k],S.q[k-1]];if(S.tab==='jam')$('view').innerHTML=jam();renderQueue()}return}
   if(d.rm!==undefined){S.q.splice(+d.rm,1);renderQueue();if(S.tab==='jam')$('view').innerHTML=jam();return}
   if(d.act){
     e.stopPropagation();
