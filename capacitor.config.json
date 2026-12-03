@@ -1,0 +1,6 @@
+{
+  "appId": "app.onde.player",
+  "appName": "Onde",
+  "webDir": "www",
+  "ios": { "contentInset": "never", "backgroundColor": "#161618" }
+}
