@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   ipa:
     runs-on: macos-latest
@@ -29,3 +31,7 @@ jobs:
         with:
           name: Onde-ipa
           path: Onde.ipa
+      - name: Publier une release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v0.1.${{ github.run_number }}" Onde.ipa --repo "${{ github.repository }}" --title "Onde 0.1.${{ github.run_number }}" --notes "IPA non signé, à installer avec SideStore." --latest
