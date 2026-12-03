@@ -17,6 +17,10 @@ jobs:
       - run: npx cap add ios
       - name: Audio en arrière-plan
         run: /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" -c "Add :UIBackgroundModes:0 string audio" ios/App/App/Info.plist
+      - name: Version
+        run: |
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString 0.1.${{ github.run_number }}" ios/App/App/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ github.run_number }}" ios/App/App/Info.plist
       - run: npx cap sync ios
       - name: Compiler sans signature
         run: |
@@ -31,7 +35,18 @@ jobs:
         with:
           name: Onde-ipa
           path: Onde.ipa
+      - name: Source SideStore
+        run: |
+          python3 - <<'PY'
+          import json, os, datetime
+          n=os.environ["GITHUB_RUN_NUMBER"]; repo=os.environ["GITHUB_REPOSITORY"]
+          v=f"0.1.{n}"
+          src={"name":"Onde","identifier":"app.onde.source","subtitle":"Appli d'écoute de musique","iconURL":f"https://raw.githubusercontent.com/{repo}/main/icon.png","tintColor":"#ff6a3d",
+               "apps":[{"name":"Onde","bundleIdentifier":"app.onde.player","developerName":"Arsène","subtitle":"Écoute seul ou en Jam","localizedDescription":"Onde, appli d'écoute de musique : thèmes, paroles synchronisées, Jam à distance.","iconURL":f"https://raw.githubusercontent.com/{repo}/main/icon.png","tintColor":"#ff6a3d","category":"entertainment",
+               "versions":[{"version":v,"buildVersion":n,"date":datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),"size":os.path.getsize("Onde.ipa"),"downloadURL":f"https://github.com/{repo}/releases/download/v{v}/Onde.ipa","localizedDescription":"Nouvelle version d'Onde.","minOSVersion":"15.0"}]}],"news":[]}
+          json.dump(src,open("source.json","w"),ensure_ascii=False,indent=2)
+          PY
       - name: Publier une release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "v0.1.${{ github.run_number }}" Onde.ipa --repo "${{ github.repository }}" --title "Onde 0.1.${{ github.run_number }}" --notes "IPA non signé, à installer avec SideStore." --latest
+        run: gh release create "v0.1.${{ github.run_number }}" Onde.ipa source.json --repo "${{ github.repository }}" --title "Onde 0.1.${{ github.run_number }}" --notes "IPA non signé, à installer avec SideStore." --latest
