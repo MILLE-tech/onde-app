@@ -193,6 +193,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 .empty{color:var(--mute);font-size:14px;padding:10px 0 20px}
 .src{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;color:var(--mute);margin-top:4px}
 .ytslot{width:100%;aspect-ratio:16/9;border-radius:12px;background:#000}
+[hidden]{display:none!important}
 #ytwrap{position:absolute;z-index:5;border-radius:12px;overflow:hidden;background:#000;box-shadow:0 18px 40px rgba(0,0,0,.4)}
 #ytwrap.dock{left:14px;right:14px;height:200px;bottom:calc(150px + env(safe-area-inset-bottom,0px));z-index:3}
 #ytwrap iframe{width:100%;height:100%;display:block;border:0}
@@ -293,7 +294,12 @@ function addT(o){const k=T.findIndex(x=>(o.id&&x.id===o.id)||(norm(x.t)===norm(o
 const hi=u=>u?u.replace(/\/\d+x\d+bb\./,'/600x600bb.'):'';
 const fromIT=r=>({t:r.trackName,a:r.artistName,al:r.collectionName||'',d:30,full:Math.round((r.trackTimeMillis||0)/1000),art:hi(r.artworkUrl100),prev:r.previewUrl||'',id:'it'+r.trackId,by:'toi'});
 function jsonp(url){return new Promise((res,rej)=>{const cb='_cb'+Date.now()+Math.random().toString(36).slice(2),sc=document.createElement('script');const clean=()=>{clearTimeout(tm);delete window[cb];sc.remove()};const tm=setTimeout(()=>{clean();rej(new Error('timeout'))},12000);window[cb]=j=>{clean();res(j)};sc.onerror=()=>{clean();rej(new Error('net'))};sc.src=url+'&callback='+cb;document.head.appendChild(sc)})}
-async function itSearch(q,lim=25){const j=await jsonp(`https://itunes.apple.com/search?term=${encodeURIComponent(q)}&country=FR&media=music&entity=song&limit=${lim}`);return (j.results||[]).filter(x=>x.kind==='song').map(fromIT)}
+const fromDZ=r=>({t:r.title,a:(r.artist&&r.artist.name)||'',al:(r.album&&r.album.title)||'',d:30,full:r.duration||0,art:(r.album&&(r.album.cover_xl||r.album.cover_big))||'',prev:r.preview||'',id:'dz'+r.id,by:'toi'});
+let catErr='';
+async function dzSearch(q,lim){const j=await jsonp(`https://api.deezer.com/search?q=${encodeURIComponent(q)}&limit=${lim}&output=jsonp`);if(j&&j.error)throw new Error('deezer '+(j.error.message||''));return (j.data||[]).filter(x=>x.type==='track'||x.title).map(fromDZ)}
+async function itSearch(q,lim=25){let e1='';try{const r=await dzSearch(q,lim);if(r.length){catErr='';return r}}catch(e){e1=e.message}
+  try{const r=await itSearch0(q,lim);catErr='';return r}catch(e){catErr='Deezer : '+(e1||'0 résultat')+' / Apple : '+e.message;throw e}}
+async function itSearch0(q,lim=25){const j=await jsonp(`https://itunes.apple.com/search?term=${encodeURIComponent(q)}&country=FR&media=music&entity=song&limit=${lim}`);return (j.results||[]).filter(x=>x.kind==='song').map(fromIT)}
 async function resolve(i){const t=T[i];if(!t||(t.art&&t.prev)||t.tried)return;try{const r=await itSearch(t.t+' '+t.a,5);t.tried=1;const m=r.find(x=>norm(x.t)===norm(t.t))||r[0];if(m){t.art=t.art||m.art;t.prev=t.prev||m.prev;t.al=m.al;t.full=m.full}}catch(e){}}
 let TOP=[],topErr=false;
 async function loadTop(){try{const r=await fetch('https://rss.applemarketingtools.com/api/v2/fr/music/most-played/30/songs.json');const j=await r.json();TOP=j.feed.results.map(x=>addT({t:x.name,a:x.artistName,d:30,art:hi(x.artworkUrl100),prev:'',id:'it'+x.id,by:'toi'}));}catch(e){topErr=true}if(S.tab==='home')render()}
@@ -332,6 +338,7 @@ try{const v=JSON.parse(localStorage.getItem('onde-set')||'{}');['ui','mode','ac'
 try{(JSON.parse(localStorage.getItem('onde-mine')||'[]')).forEach(p=>addPl(p.t,p.tr,1))}catch(e){}
 const save=()=>{try{localStorage.setItem('onde-set',JSON.stringify({ui:S.ui,mode:S.mode,ac:S.ac,pip:S.pip,shufDef:S.shufDef,ytk:S.ytk}))}catch(e){}};
 function saveLiked(){try{localStorage.setItem('onde-liked',JSON.stringify([...S.liked].map(i=>{const t=T[i];return {t:t.t,a:t.a,art:t.art||'',prev:t.prev||'',id:t.id||''}})))}catch(e){}}
+try{S.recent=(JSON.parse(localStorage.getItem('onde-recent')||'[]')).map(o=>addT({...o,d:30,by:'toi'}))}catch(e){}
 try{(JSON.parse(localStorage.getItem('onde-liked')||'[]')).forEach(o=>S.liked.add(addT({...o,d:30,by:'toi'})))}catch(e){}
 const $=id=>document.getElementById(id);
 const mq=matchMedia('(prefers-color-scheme: dark)');
@@ -372,7 +379,7 @@ function resHTML(q){return S.res.length?S.res.map((i,k)=>`<div class="li"><butto
 async function doSearch(q){const tok=++sTok,box=$('res');if(!box)return;box.innerHTML='<p class="empty">Recherche…</p>';
   try{const r=await itSearch(q,30);if(tok!==sTok||!$('res'))return;S.res=r.map(addT);
     S.lastQ=q;box.innerHTML=resHTML(q)}
-  catch(e){if(tok===sTok&&$('res'))$('res').innerHTML='<p class="empty">Pas de connexion. Vérifie ton réseau et réessaie.</p>'}}
+  catch(e){if(tok===sTok&&$('res'))$('res').innerHTML=`<p class="empty">Recherche impossible.<br><small>${esc(catErr||e.message)}</small></p>`}}
 function library(){
   const Fi=['Playlists','Titres','Artistes'],L2=[...S.liked];
   let body='';
@@ -504,7 +511,7 @@ function tick(force){
 function playIdx(i){
   const k=S.q.indexOf(i);if(k>-1)S.q.splice(k,1);
   if(S.cur>=0&&i!==S.cur&&!S.q.includes(S.cur)&&S.jam)S.q.push(S.cur);
-  S.cur=i;S.pos=0;S.play=true;S.ly=null;S.recent=[i,...S.recent.filter(x=>x!==i)].slice(0,12);render();startPlay();if(S.lyr)fetchLyrics(i);
+  S.cur=i;S.pos=0;S.play=true;S.ly=null;S.recent=[i,...S.recent.filter(x=>x!==i)].slice(0,12);try{localStorage.setItem('onde-recent',JSON.stringify(S.recent.map(k=>{const t=T[k];return {t:t.t,a:t.a,al:t.al||'',art:t.art||'',prev:t.prev||'',full:t.full||0,id:t.id||''}})))}catch(e){}render();startPlay();if(S.lyr)fetchLyrics(i);
 }
 function next(){
   if(!S.q.length){S.pos=0;S.play=false;pauseAll();renderNow();return}
@@ -526,8 +533,8 @@ function ytLoad(){if(ytReady)return ytReady;ytReady=new Promise(res=>{let done=f
     else if(m.ev==='error'&&S.src==='yt'&&ytCur){const c=ytCur;if(c.tok!==playTok)return;c.k++;if(c.ids[c.k]){ytp.loadVideoById(c.ids[c.k]);return}ytWhy='vidéo YouTube bloquée ('+m.code+')';S.src='';fallback(c.tok,c.i)}});
   ytFrame=document.createElement('iframe');ytFrame.allow='autoplay; encrypted-media; picture-in-picture';ytFrame.src=RELAY;$('yt').appendChild(ytFrame);setTimeout(()=>ok(false),12000)});return ytReady}
 async function ytFind(t){const k=norm(t.a+'|'+t.t);if(Array.isArray(YTC[k])&&YTC[k].length)return YTC[k];if(!S.ytk){ytWhy='ajoute ta clé YouTube dans Réglages';return null}
-  try{const r=await fetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&videoCategoryId=10&maxResults=4&q=${encodeURIComponent(t.a+' '+t.t)}&key=${encodeURIComponent(S.ytk.trim())}`);const j=await r.json();
-    if(j.error){ytWhy='YouTube : '+String(j.error.message||'erreur').replace(/<[^>]+>/g,'').slice(0,70);return null}
+  try{const r=await fetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&videoCategoryId=10&maxResults=4&q=${encodeURIComponent(t.a+' '+t.t)}&key=${encodeURIComponent(S.ytk.replace(/[^A-Za-z0-9_-]/g,''))}`);const j=await r.json();
+    if(j.error){ytWhy=/API key not valid/i.test(j.error.message||'')?'clé YouTube invalide, recopie-la dans Réglages':'YouTube : '+String(j.error.message||'erreur').replace(/<[^>]+>/g,'').slice(0,70);return null}
     const ids=(j.items||[]).map(x=>x.id&&x.id.videoId).filter(Boolean);if(!ids.length){ytWhy='aucune vidéo YouTube';return null}YTC[k]=ids;try{localStorage.setItem('onde-yt',JSON.stringify(YTC))}catch(e){}return ids}catch(e){ytWhy='YouTube injoignable';return null}}
 function pauseAll(){try{au.pause()}catch(e){}try{ytp&&ytp.pauseVideo&&ytp.pauseVideo()}catch(e){}}
 function placeYT(){const w=$('ytwrap');if(!w)return;const on=S.src==='yt'&&T[S.cur];w.hidden=!on;if(!on)return;const open=$('player').classList.contains('open'),sl=$('ytslot');
